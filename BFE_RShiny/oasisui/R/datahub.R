@@ -224,14 +224,11 @@ DataHub <- R6Class(
       if (file.exists(tarfile)) {
         data_list <- untar_list(tarfile, to_strip = "output")
         if (length(data_list) > 0) {
-          data_list <- data_list %>%
-            as.data.frame() %>%
-            setNames("files")
           analysis_settings <- self$get_ana_settings_content(id)
-          data_list <- cbind(data_list,
-                             do.call(rbind.data.frame,
-                                     lapply(data_list$files,
-                                            .addDescription, analysis_settings)))
+          # one row per file and report: an ORD ept file holds several reports (#339)
+          data_list <- do.call(rbind.data.frame,
+                               lapply(as.character(data_list),
+                                      .addDescription, analysis_settings))
         }
       }
       data_list
@@ -381,7 +378,9 @@ DataHub <- R6Class(
       invisible()
     },
     # extract a outputs file content given an analysis id
-    get_ana_outputs_dataset_content = function(id, dataset_identifier, ...) {
+    # report: dashboard report to read from the file; ORD files are then converted to the
+    # ktools-style columns of that report (see ord_as_legacy)
+    get_ana_outputs_dataset_content = function(id, dataset_identifier, report = NULL, ...) {
       tarfile <- self$get_analyses_outputs_tar(id, destdir =  private$user_destdir)
       # necessary step because outputs comes with subfolder
       dataset_identifier <- file.path("output", dataset_identifier)
@@ -389,7 +388,7 @@ DataHub <- R6Class(
       if (file.exists(tarfile)) {
         dataset_content <- read_file_from_tar(tarfile, dataset_identifier, destdir =  private$user_destdir)
       }
-      dataset_content
+      ord_as_legacy(dataset_content, report)
     },
     # invalidate a outputs file content given an analysis id
     invalidate_ana_outputs_dataset_content = function(id, dataset_identifier, ...) {
@@ -720,29 +719,39 @@ DataHub <- R6Class(
 # REF: can be improved as analysis settings structure changed. Also check mapping objects
 .addDescription <- function(x, analysis_settings) {
   x <- as.character(x)
-  x <- strsplit(x, split = "[.]")[[1]][1]
-  y <- unlist(strsplit(x, split = "_"))
+  stem <- strsplit(basename(x), split = "[.]")[[1]][1]
 
-  if (y[1] == "analysis") {
+  if (startsWith(stem, "analysis")) {
     # the analysis settings json has been added to the output files although it doesn't follow the naming convention used thus far.
-    z <- data.frame("perspective" = y[1], "summary_level" = "Analysis", "report" = "Analysis Settings", stringsAsFactors = FALSE)
-  } else {
-    report <- paste(y[3:(length(y))], collapse = "_")
-    z <- reportToVar()[[report]]
-    if (is.null(z))
-      z <- "Summary Info"
-    g_idx <- as.integer(gsub("S", "", y[2]))
-    g_oed <- analysis_settings[[paste0(y[1], "_summaries")]][[g_idx]][["oed_fields"]]
-    if (length(g_oed) == 0) {
-      # logMessage("g_oed is NULL in .addDescription")
-      g_oed <- "All Risks"
-    } else {
-      g_oed <- unlist(g_oed)
-    }
-    g <- g_oed
-    z <- data.frame("perspective" = y[1], "summary_level" = toString(g), "report" = z, stringsAsFactors = FALSE)
+    return(data.frame("files" = x, "perspective" = "analysis", "summary_level" = "Analysis",
+                      "report" = "Analysis Settings", stringsAsFactors = FALSE))
   }
-  z
+  parsed <- parse_output_filename(x)
+  summaries <- analysis_settings[[paste0(parsed$perspective, "_summaries")]]
+  summary <- NULL
+  if (!is.na(parsed$summary_set) && length(summaries) > 0) {
+    # find the summary by id, falling back on its position for settings without ids
+    ids <- vapply(summaries, function(s) if (is.null(s$id)) NA_integer_ else as.integer(s$id), integer(1))
+    s_idx <- match(parsed$summary_set, ids)
+    if (is.na(s_idx) && parsed$summary_set <= length(summaries)) s_idx <- parsed$summary_set
+    if (!is.na(s_idx)) summary <- summaries[[s_idx]]
+  }
+  g_oed <- summary[["oed_fields"]]
+  if (length(g_oed) == 0) {
+    g_oed <- "All Risks"
+  } else {
+    g_oed <- unlist(g_oed)
+  }
+
+  reports <- if (is.na(parsed$table)) character(0) else ord_file_reports(parsed$table, summary[["ord_output"]])
+  if (length(reports) == 0) {
+    # ktools-style file names, e.g. gul_S1_leccalc_full_uncertainty_aep.csv
+    reports <- if (is.na(parsed$table)) NULL else reportToVar()[[parsed$table]]
+    if (is.null(reports))
+      reports <- "Summary Info"
+  }
+  data.frame("files" = x, "perspective" = parsed$perspective, "summary_level" = toString(g_oed),
+             "report" = reports, stringsAsFactors = FALSE)
 }
 
 .addIcons <- function(df, Status) {
