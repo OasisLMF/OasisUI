@@ -4,7 +4,7 @@ RUN apt-get update && \
     apt-get upgrade -y && \
     apt-get install -y default-jre-headless iproute2
 
-ARG SHINY_VER='3.2.4'
+ARG SHINY_VER='3.2.5'
 ADD https://www.shinyproxy.io/downloads/shinyproxy-$SHINY_VER.jar ./shinyproxy.jar
 
 COPY ./shinyproxy/application.yml ./
