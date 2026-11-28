@@ -318,10 +318,10 @@ panelOutputModule <- function(input, output, session,
       output$outputleaflet <- NULL
       # Update selectInputs based on the choice of plots, for AAL bar plot only AAL will be displayed
       if (inputplottype() == "loss for return period map") {
-        filesToPlot <- filesListData() %>% filter(grepl("locnumber", summary_level))
-        filesToPlot <- filesToPlot$files[-grep("summary-info", filesToPlot$files)][1]
-        data <- .readFile(filesToPlot)
-        loc_num <- filesListData()$report[which(grepl("locnumber", filesListData()$summary_level))]
+        filesToPlot <- filesListData() %>% filter(grepl("locnumber", summary_level, ignore.case = TRUE),
+                                                  !grepl("summary-info", files))
+        data <- .readFile(filesToPlot$files[1], filesToPlot$report[1])
+        loc_num <- filesListData()$report[which(grepl("locnumber", filesListData()$summary_level, ignore.case = TRUE))]
         # display only reports that contain locnumber in list of summary levels
         # without Summary Info and ALL
         loc_num_filter <- loc_num[-which(loc_num == "Summary Info")]
@@ -370,7 +370,8 @@ panelOutputModule <- function(input, output, session,
       types_list <- unique(unlist(lapply(idx_r_unlist, function(x) {
         session$userData$data_hub$get_ana_outputs_dataset_content(
           id = anaID(),
-          dataset_identifier = filesListData()$files[[x]])$type
+          dataset_identifier = filesListData()$files[[x]],
+          report = filesListData()$report[[x]])$type
 
       })
       ))
@@ -416,20 +417,22 @@ panelOutputModule <- function(input, output, session,
             filesListData <- filesListData() %>% filter(perspective == "gul")
           }
 
-          if (length(grep("locnumber", filesListData$summary_level)) > 0) {
-            filesToPlot <- filesListData %>% filter(grepl("locnumber", filesListData$summary_level))
-            filesToPlot <- filesToPlot$files[-grep("summary-info", filesToPlot$files)]
-            # filter by report
-            if (length(filesToPlot) > 1) {
+          if (length(grep("locnumber", filesListData$summary_level, ignore.case = TRUE)) > 0) {
+            filesToPlot <- filesListData %>% filter(grepl("locnumber", summary_level, ignore.case = TRUE),
+                                                    !grepl("summary-info", files))
+            # filter by report: an ORD file holds several reports, ktools-style files have aep/oep in their names
+            if (isTRUE(any(filesToPlot$report == input$pltreports))) {
+              filesToPlot <- filesToPlot %>% filter(report == input$pltreports)
+            } else if (nrow(filesToPlot) > 1) {
               if (grepl("aep", tolower(input$pltreports))) {
-                filesToPlot <- filesToPlot[grep("aep", filesToPlot)]
+                filesToPlot <- filesToPlot[grep("aep", filesToPlot$files), ]
               } else {
-                filesToPlot <- filesToPlot[grep("oep", filesToPlot)]
+                filesToPlot <- filesToPlot[grep("oep", filesToPlot$files), ]
               }
             }
 
             # TODO: review for composite summary levels
-            data <- .readFile(filesToPlot[1])
+            data <- .readFile(filesToPlot$files[1], filesToPlot$report[1])
             # set up by type
             data$type <- data$type %>% replace(which(data$type == 1), "Analytical")
             if (length(which(data$type == 2)) != 0) {
@@ -588,7 +591,7 @@ panelOutputModule <- function(input, output, session,
     if (sanytyChecks) {
       if (!is.null(filesListData()) & nrow(plotstrc) > 0 ) {
         if (inputplottype() == "loss for return period map") {
-          filesToPlot <- filesListData() %>% filter(grepl("locnumber", summary_level)) %>%
+          filesToPlot <- filesListData() %>% filter(grepl("locnumber", summary_level, ignore.case = TRUE)) %>%
             filter(perspective %in% tolower(chkbox$chkboxgrplosstypes()),
                    report %in% input$pltreports)
           # filter(grepl("uncertainty", files))
@@ -608,7 +611,7 @@ panelOutputModule <- function(input, output, session,
     # > read files to plot -----------------------------------------------------
     if (!is.null(filesToPlot)) {
       for (i in seq(nrow(filesToPlot))) {
-        currfileData <- .readFile(filesToPlot$files[i])
+        currfileData <- .readFile(filesToPlot$files[i], filesToPlot$report[i])
         if (nrow(currfileData) > 0) {
           # Change column names for joining by adding an extension representing the losstype, the variable or the granularity to compare
           nonkey <- names(currfileData)[ !(names(currfileData) %in% keycols)]
@@ -646,7 +649,7 @@ panelOutputModule <- function(input, output, session,
       data <- data %>% filter(type %in% input$calctypes)
 
       if (inputplottype() == "loss for return period map") {
-        if (TRUE %in% grepl("locnumber", filesListData()$summary_level)) {
+        if (TRUE %in% grepl("locnumber", filesListData()$summary_level, ignore.case = TRUE)) {
           # filter for values related to locnumber
           # TODO: introduce if statement in case return_period is not there
           data <- data %>% filter(return_period == input$pltrtnprd)
@@ -809,11 +812,13 @@ panelOutputModule <- function(input, output, session,
   }
 
   # Helper function to read one file
-  .readFile <- function(fileName) {
+  # report: the dashboard report to read, so ORD files are converted to that report's columns
+  .readFile <- function(fileName, report = NULL) {
     if (!is.na(fileName)) {
       logMessage(paste0("Reading file ", fileName))
       tryCatch({
-        fileData <- session$userData$data_hub$get_ana_outputs_dataset_content(id = anaID(), dataset_identifier = fileName[1])
+        fileData <- session$userData$data_hub$get_ana_outputs_dataset_content(id = anaID(), dataset_identifier = fileName[1],
+                                                                              report = report)
       }, error = function(e) {
         oasisuiNotification(type = "error",
                             paste0("Could not read file: ", e$message, "."))
