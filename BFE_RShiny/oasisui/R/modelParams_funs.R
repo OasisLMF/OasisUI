@@ -53,8 +53,28 @@ basicConfig_funs <- function(session, model_settings) {
     }
   }
 
+  # Footprint set (#320): the footprint file suffix, chosen like the event set
+  .footprint_set_fun <- function(model_settings) {
+    if (!is.null(model_settings$footprint_set.name) && (is.null(model_settings$footprint_set.used_for) || model_settings$footprint_set.used_for == "losses")) {
+      selectChoices <- lapply(model_settings$footprint_set.options, function(x) {
+        x$id
+      })
+      names(selectChoices) <- sapply(model_settings$footprint_set.options, function(x) {
+        x$desc
+      })
+      selectInput(
+        inputId = ns("footprint_set"),
+        label = "Footprint Set:",
+        choices = selectChoices,
+        selected = model_settings$footprint_set.default,
+        multiple = FALSE
+      ) %>% tagAppendAttributes(id = ns("footprintset_ctnr"))
+    }
+  }
+
   tagList(.event_set_fun(model_settings),
-          .event_occurrence_fun(model_settings)
+          .event_occurrence_fun(model_settings),
+          .footprint_set_fun(model_settings)
   )
 
 }
@@ -386,6 +406,27 @@ Global_funs <- function(session, model_settings, ui_step, ls_param_group) {
       }
     }
   }
+  .footprint_set_fun_g <- function(model_settings) {
+    if (length(grep("footprint_set", ls_param_group)) > 0) {
+      if (is.null(model_settings$footprint_set$used_for) || model_settings$footprint_set$used_for == ui_step) {
+        selectChoices <- lapply(model_settings$footprint_set$options, function(x) {
+          x$id
+        })
+        names(selectChoices) <- sapply(model_settings$footprint_set$options, function(x) {
+          x$desc
+        })
+        doHide <- length(model_settings$footprint_set$options) < 2
+        style <- if (doHide) "display: none" else ""
+        selectInput(
+          inputId = ns("footprint_set_g"),
+          label = "Footprint Set:",
+          choices = selectChoices,
+          selected = model_settings$footprint_set$default,
+          multiple = FALSE
+        ) %>% tagAppendAttributes(id = ns("footprintset_ctnr"), style = style)
+      }
+    }
+  }
 
   # string parameters
   .string_fun <- function(model_settings) {
@@ -659,6 +700,7 @@ Global_funs <- function(session, model_settings, ui_step, ls_param_group) {
 
   tagList(.event_set_fun_g(model_settings),
           .event_occurrence_fun_g(model_settings),
+          .footprint_set_fun_g(model_settings),
           .string_fun(model_settings),
           .list_fun(model_settings),
           .dictionary_fun(model_settings),
@@ -667,3 +709,19 @@ Global_funs <- function(session, model_settings, ui_step, ls_param_group) {
           .dropdown_fun(model_settings))
 }
 
+
+#' model_pla_default
+#' @description Default for the Post Loss Amplification checkbox from a model's settings (#317).
+#'   PLA is declared as a boolean computation setting named "pla"
+#'   (\code{computation_settings$boolean_parameters}), or with the deprecated \code{model_settings$pla} flag.
+#' @param model_details Model settings retrieved from the API (\code{models/<id>/settings}).
+#' @return \code{TRUE} or \code{FALSE}; \code{FALSE} when the model doesn't set it.
+#' @export
+model_pla_default <- function(model_details) {
+  for (param in model_details$computation_settings$boolean_parameters) {
+    if (identical(param$name, "pla") && !is.null(param$default)) {
+      return(isTRUE(as.logical(param$default)))
+    }
+  }
+  isTRUE(as.logical(model_details$model_settings$pla))
+}
