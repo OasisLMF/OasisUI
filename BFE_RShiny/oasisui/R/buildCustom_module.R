@@ -338,6 +338,7 @@ buildCustom <- function(input,
       # create model settings for analysis settings
       model_settings_out <- c(input$event_set_g,
                               input$event_occurrence_g,
+                              input$footprint_set_g,
                               input$inputnumsamples,
                               # note that boolean_input is a list, making sure that the result of this c() is a flat list!
                               boolean_input,
@@ -353,6 +354,7 @@ buildCustom <- function(input,
       names_full_list <- c()
       if (!is.null(input$event_set_g)) names_full_list <- c(names_full_list, "event_set")
       if (!is.null(input$event_occurrence_g)) names_full_list <- c(names_full_list, "event_occurrence_id")
+      if (!is.null(input$footprint_set_g)) names_full_list <- c(names_full_list, "footprint_set")
       names_full_list <- c(names_full_list,
                            "number_of_samples",
                            boolean_name,

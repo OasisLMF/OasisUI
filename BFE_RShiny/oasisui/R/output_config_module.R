@@ -934,6 +934,7 @@ def_out_config <- function(input,
       if (!is.null(tbl_modelsDetails)) {
         subset_settings <- names(tbl_modelsDetails$model_settings) %in% c("event_set",
                                                                           "event_occurrence_id",
+                                                                          "footprint_set",
                                                                           "number_of_samples",
                                                                           "string_parameters",
                                                                           "boolean_parameters",
@@ -974,7 +975,9 @@ def_out_config <- function(input,
           else x
         }
         updateNumericInput(session, "tinputthreshold", value = tbl_ana_settings$gul_threshold)
-        updateCheckboxInput(session, "tinputpostlossampli", value = tbl_ana_settings$pla)
+        # analysis settings (re-run) first, then the model's default (#317)
+        pla <- if (!is.null(tbl_ana_settings$pla)) isTRUE(tbl_ana_settings$pla) else model_pla_default(tbl_modelsDetails)
+        updateCheckboxInput(session, "tinputpostlossampli", value = pla)
         updateTextInput(session, "tinputreturnperiods", value = .null_to_empty(tbl_ana_settings$return_periods))
         updateTextInput(session, "tinputeventids", value = .null_to_empty(tbl_ana_settings$event_ids))
         updateTextInput(session, "tinputquantiles", value = .null_to_empty(tbl_ana_settings$quantiles))
@@ -991,6 +994,7 @@ def_out_config <- function(input,
       # basic params
       model_settings$event_set.default <- ana_mdlsettings$event_set
       model_settings$event_occurrence_id.default <- ana_mdlsettings$event_occurrence_id
+      if (!is.null(ana_mdlsettings$footprint_set)) model_settings$footprint_set.default <- ana_mdlsettings$footprint_set
       # rest
       generic_params <- grepl("parameters", names(model_settings))
       model_settings[generic_params] <- lapply(model_settings[generic_params], function(x) {
@@ -1169,6 +1173,7 @@ def_out_config <- function(input,
       # create model settings for analysis settings
       model_settings <- c(input$event_set,
                           input$event_occurrence,
+                          input$footprint_set,
                           input$tinputnoofsample,
                           # note that boolean_input is a list, making sure that the result of this c() is a flat list!
                           boolean_input,
@@ -1184,6 +1189,7 @@ def_out_config <- function(input,
       names_full_list <- c()
       if (!is.null(input$event_set)) names_full_list <- c(names_full_list, "event_set")
       if (!is.null(input$event_occurrence)) names_full_list <- c(names_full_list, "event_occurrence_id")
+      if (!is.null(input$footprint_set)) names_full_list <- c(names_full_list, "footprint_set")
       names_full_list <- c(names_full_list,
                            "number_of_samples",
                            boolean_name,
