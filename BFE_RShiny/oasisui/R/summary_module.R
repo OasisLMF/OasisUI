@@ -323,7 +323,8 @@ summarytab <- function(input, output, session,
           filter(perspective == perspectives[p]) %>%
           select(files)
         if (length(fileName$files) > 0) {
-          output_file_df <- session$userData$data_hub$get_ana_outputs_dataset_content(id, fileName$files %>% as.character())
+          output_file_df <- session$userData$data_hub$get_ana_outputs_dataset_content(id, fileName$files %>% as.character(),
+                                                                                      report = variable)
           if (!is.null(output_file_df)) {
             c <- length(DFList) + 1
             splitvar <- unlist(strsplit(variable, " "))
